@@ -643,6 +643,11 @@ textarea.ed-in.mono,.ed-in.mono{font-family:ui-monospace,Menlo,Consolas,monospac
 
 /* ===================== Basic Helpers ===================== */
 function $(s, r){ return (r || document).querySelector(s); }
+/* Безопасная установка текста загрузки: элемент может отсутствовать после перестройки #loading */
+function setLoadingMsg(text){
+  var m = document.getElementById('loadingMsg');
+  if(m) m.textContent = text;
+}
 
 /* ===== App: единый state + настройки + уведомления (v2) ===== */
 var App = { info: null, batch: null, ui: { theme: 'dark', density: 'comfort', accent: 'blue', fontSize: 14, blur: false, allowExternal: false, directOnly: false, customProxy: '' }, _spy: null };
@@ -6689,7 +6694,7 @@ async function handleFiles(list){
     renderBatch();
     for(var i = 0; i < files.length; i++){
       if(batch.cancelled) break;
-      $('#loadingMsg').textContent = 'Разбираю файл ' + (i + 1) + ' из ' + files.length + ': «' + files[i].name + '»…';
+      setLoadingMsg('Разбираю файл ' + (i + 1) + ' из ' + files.length + ': «' + files[i].name + '»…');
       await new Promise(function(r){ setTimeout(r, 0); });
       try{
         var info = await analyze(files[i]);
@@ -7098,29 +7103,32 @@ function showResult(info){
 async function handleFile(file){
   if(!file || busy) return;
   busy = true;
-  dropEditorScreen();
-  $('#errbar').hidden = true;
-  dropWrap.hidden = true;
-  $('#layout').hidden = true;
-  $('#loading').hidden = false;
-  $('#loadingMsg').textContent = 'Анализ файла «' + (file.name || 'без имени') + '»…';
-  var lp = $('#loading'); lp.innerHTML = '';
-  lp.appendChild(el('div', {class: 'spinner'}));
-  lp.appendChild(el('div', {text: 'Анализ файла «' + (file.name || 'без имени') + '»…'}));
-  var sk = el('div', {style: 'width:min(720px,92vw);margin:18px auto'});
-  for(var si = 0; si < 5; si++) sk.appendChild(el('div', {class: 'skel skel-line', style: 'width:' + (95 - si * 11) + '%'}));
-  lp.appendChild(sk);
   try{
-    await new Promise(function(r){ setTimeout(r, 25); });
-    revokeOldUrls();
-    batch = null;
-    var info = await analyze(file);
-    showResult(info);
-  }catch(e){
-    console.error(e);
-    $('#loading').hidden = true;
-    dropWrap.hidden = false;
-    if(window.__showErr) window.__showErr('Не удалось обработать файл: ' + (e && e.message ? e.message : String(e)));
+    dropEditorScreen();
+    $('#errbar').hidden = true;
+    dropWrap.hidden = true;
+    $('#layout').hidden = true;
+    $('#loading').hidden = false;
+    setLoadingMsg('Анализ файла «' + (file.name || 'без имени') + '»…');
+    var lp = $('#loading'); lp.innerHTML = '';
+    lp.appendChild(el('div', {class: 'spinner'}));
+    /* id обязателен: #loadingMsg ищут handleFiles и loadFromURL при следующих открытиях */
+    lp.appendChild(el('div', {id: 'loadingMsg', text: 'Анализ файла «' + (file.name || 'без имени') + '»…'}));
+    var sk = el('div', {style: 'width:min(720px,92vw);margin:18px auto'});
+    for(var si = 0; si < 5; si++) sk.appendChild(el('div', {class: 'skel skel-line', style: 'width:' + (95 - si * 11) + '%'}));
+    lp.appendChild(sk);
+    try{
+      await new Promise(function(r){ setTimeout(r, 25); });
+      revokeOldUrls();
+      batch = null;
+      var info = await analyze(file);
+      showResult(info);
+    }catch(e){
+      console.error(e);
+      $('#loading').hidden = true;
+      dropWrap.hidden = false;
+      if(window.__showErr) window.__showErr('Не удалось обработать файл: ' + (e && e.message ? e.message : String(e)));
+    }
   } finally {
     busy = false;
   }
@@ -8723,7 +8731,7 @@ async function loadFromURL(raw){
   var prevL = layout.hidden, prevD = dw.hidden, prevE = !ed || ed.hidden;
   dw.hidden = true; layout.hidden = true; ld.hidden = false;
   if(ed) ed.hidden = true;
-  function say(m){ document.getElementById('loadingMsg').textContent = m; }
+  function say(m){ setLoadingMsg(m); }
   try{
     say('Определение источника…');
     var r = await resolveSource(raw, say);
